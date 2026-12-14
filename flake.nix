@@ -17,20 +17,8 @@
 
       # Build via the unpin-llvm engine + emit a bitcode multicall module.
       engine = "unpin-llvm";
-      # ddcutil links NO bare `.o` — its executable is assembled entirely from
-      # libtool convenience archives (src/Makefile.am: `ddcutil_SOURCES=` is
-      # empty, `ddcutil_LDADD= libapp.la libcommon.la`, with main() living in
-      # app_ddcutil/main.c → inlined into libapp). The engine's link-capture
-      # shim only writes a program sidecar when it sees ≥1 object, so the default
-      # inferLinkInputs path finds nothing ("no link sidecar for ddcutil"). So
-      # turn inference off (objs = []) and hand-list the two convenience archives
-      # instead: the module hook folds them with `ld.lld -r`, which pulls main
-      # (and everything reachable) from libapp.a on demand — the same member
-      # selection the real link does. Paths follow libtool convention
-      # (.libs/lib<n>.a) inside the `src/` build subdir; pinned to ddcutil 2.2.7.
       multicall = {
-        programs = [{ name = "ddcutil"; objs = [ ]; }];
-        internalArchives = [ "src/.libs/libapp.a" "src/.libs/libcommon.a" ];
+        programs = [{ name = "ddcutil"; }];
         # ddcutil links glib (core containers), libX11 (XRandR display names) and
         # dbus (post-sleep display re-detection). Each static lib inlines its own
         # baked datadir/helper-path constants into ddcutil — glib's localedir +
@@ -69,6 +57,11 @@
             "ac_cv_func_malloc_0_nonnull=yes"
             "ac_cv_func_realloc_0_nonnull=yes"
           ];
+          # Upstream links ddcutil from convenience archives only (`ddcutil_SOURCES =`
+          # is empty, main() comes out of libapp.a). The engine records a link,
+          # for the module and for the license check, only when it names an
+          # object, so name main's.
+          makeFlags = (old.makeFlags or [ ]) ++ [ "ddcutil_OBJECTS=app_ddcutil/main.lo" ];
           # libexecinfo — ddcutil 2.2.7 hard-includes <execinfo.h> in linux_util.c
           # for its crash-backtrace helper, a glibc extension absent from musl
           # ("execinfo.h: No such file"); libexecinfo provides the header + a
